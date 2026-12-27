@@ -1,0 +1,1158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Virtual DMA Simulator — ME455</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #1d2330; --ink-2: #5b6474; --ink-3: #8a93a3;
+    --line: #e2e5ea; --line-2: #cfd4dc; --accent: #2457d6; --accent-bg: #e9effc;
+    --strain: #2563eb; --stress: #e0532c; --storage: #0f9d73; --loss: #e0532c; --tan: #6d5bd0;
+    --caseA: #c47a06; --caseB: #0e8fa8; --radius: 10px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-size: 15px; line-height: 1.5; }
+  header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding: 14px 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 20px; margin: 0; font-weight: 600; }
+  header .sub { color: var(--ink-2); font-size: 14px; }
+  header .keys { margin-left: auto; color: var(--ink-3); font-size: 12px; }
+  .layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 16px; padding: 16px 24px 24px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+  .panel h2 { font-size: 14px; font-weight: 600; margin: 0 0 10px; color: var(--ink); text-transform: none; }
+  .panel h2 small { font-weight: 400; color: var(--ink-3); margin-left: 6px; }
+  aside { display: flex; flex-direction: column; gap: 16px; }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-right: 1px solid var(--line-2); background: #fff; padding: 8px 4px; font: inherit; font-size: 13px; cursor: pointer; color: var(--ink-2); }
+  .seg button:last-child { border-right: 0; }
+  .seg button[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent); font-weight: 600; }
+  .model-desc { font-size: 12.5px; color: var(--ink-2); margin: 8px 0 0; }
+  .param { margin: 12px 0 0; }
+  .param .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .param label { font-size: 13px; color: var(--ink); }
+  .param .val { display: flex; align-items: center; gap: 4px; }
+  .param input[type=number] { width: 86px; padding: 3px 6px; border: 1px solid var(--line-2); border-radius: 6px; font: inherit; font-size: 13px; text-align: right; }
+  .param .unit { font-size: 12px; color: var(--ink-3); min-width: 34px; }
+  .param input[type=range] { width: 100%; margin: 6px 0 0; accent-color: var(--accent); }
+  .param .hint { font-size: 12px; color: var(--ink-3); }
+  .param.off { opacity: .45; }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  button.b { border: 1px solid var(--line-2); background: #fff; border-radius: 7px; padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer; color: var(--ink); }
+  button.b:hover { border-color: var(--ink-3); }
+  button.b.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.b.a { border-color: var(--caseA); color: var(--caseA); }
+  button.b.bb { border-color: var(--caseB); color: var(--caseB); }
+  main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; }
+  .card .k { font-size: 12px; color: var(--ink-2); }
+  .card .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .card .v small { font-size: 13px; font-weight: 400; color: var(--ink-3); margin-left: 3px; }
+  .regime { grid-column: 1 / -1; background: var(--accent-bg); border-color: #cddaf7; color: #1b3f9e; font-size: 14px; padding: 8px 14px; }
+  .row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+  canvas { display: block; width: 100%; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-2); margin: -4px 0 6px; }
+  .legend i { display: inline-block; width: 16px; height: 0; border-top: 2.5px solid; vertical-align: middle; margin-right: 5px; }
+  .legend i.dash { border-top-style: dashed; }
+  .note { font-size: 12px; color: var(--ink-3); margin: 6px 0 0; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; margin-left: 6px; vertical-align: 1px; font-weight: 500; }
+  .tag.calc { background: #e3f5ee; color: #0b6b4f; }
+  .tag.schem { background: #f1eefb; color: #4c3ca6; }
+  table.cmp { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  table.cmp th, table.cmp td { padding: 5px 10px; border-bottom: 1px solid var(--line); text-align: right; }
+  table.cmp th:first-child, table.cmp td:first-child { text-align: left; color: var(--ink-2); }
+  table.cmp th { font-weight: 600; }
+  table.cmp .ca { color: var(--caseA); } table.cmp .cb { color: var(--caseB); }
+  .theory { font-size: 14.5px; }
+  .theory h3 { font-size: 15px; margin: 18px 0 6px; }
+  .theory p, .theory li { color: #2c3445; }
+  .theory .eq { font-family: "Cambria Math", "STIX Two Math", Georgia, serif; font-size: 16px; background: #f3f5f8; border-radius: 6px; padding: 6px 12px; margin: 6px 0; display: inline-block; }
+  .theory table { border-collapse: collapse; font-size: 14px; margin: 6px 0; }
+  .theory table td, .theory table th { border: 1px solid var(--line); padding: 5px 10px; text-align: left; vertical-align: top; }
+  .theory table th { background: #f3f5f8; font-weight: 600; }
+  details summary { cursor: pointer; font-weight: 600; font-size: 15px; }
+  select { width: 100%; padding: 6px 8px; border: 1px solid var(--line-2); border-radius: 7px; font: inherit; font-size: 13.5px; background: #fff; }
+  .uc-list { display: flex; flex-direction: column; gap: 6px; }
+  .uc-list button { text-align: left; }
+  .uc-card { border-left: 4px solid var(--accent); border-radius: 0 var(--radius) var(--radius) 0; }
+  .uc-card h2 { display: flex; justify-content: space-between; align-items: center; }
+  .uc-card .close { border: 0; background: none; font-size: 18px; cursor: pointer; color: var(--ink-3); }
+  .uc-card .pts { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13.5px; margin: 0 0 8px; }
+  .uc-card p { margin: 6px 0; font-size: 14px; }
+  .uc-card .valid { font-size: 12.5px; color: var(--ink-2); }
+  .warn { color: #8a4b00; }
+  @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } .row2 { grid-template-columns: 1fr; } .cards { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Virtual DMA Simulator</h1>
+  <span class="sub">ME455 · Viscoelastic response of polymers under sinusoidal loading</span>
+  <span class="keys">Keys: Space play/pause · 1–4 presets · A / B store case</span>
+</header>
+
+<div class="layout">
+<aside>
+  <section class="panel">
+    <h2>Model</h2>
+    <div class="seg" role="group" aria-label="Spring–dashpot model">
+      <button data-model="maxwell" aria-pressed="false">Maxwell</button>
+      <button data-model="kelvin" aria-pressed="false">Kelvin–Voigt</button>
+      <button data-model="sls" aria-pressed="true">SLS</button>
+    </div>
+    <p class="model-desc" id="modelDesc"></p>
+  </section>
+
+  <section class="panel">
+    <h2>Material preset</h2>
+    <select id="matSel" aria-label="Material preset"></select>
+    <p class="model-desc" id="matNote"></p>
+  </section>
+
+  <section class="panel">
+    <h2>Use cases <small>load cases A and B</small></h2>
+    <div class="uc-list" id="ucList"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Loading &amp; material parameters</h2>
+    <div class="param" id="p-f">
+      <div class="top"><label for="r-f">Frequency f</label><span class="val"><input type="number" id="n-f" step="any"><span class="unit">Hz</span></span></div>
+      <input type="range" id="r-f" min="-3" max="4" step="0.01">
+      <div class="hint" id="h-f"></div>
+    </div>
+    <div class="param" id="p-eps0">
+      <div class="top"><label for="r-eps0">Strain amplitude ε₀</label><span class="val"><input type="number" id="n-eps0" step="0.05"><span class="unit">%</span></span></div>
+      <input type="range" id="r-eps0" min="0.05" max="2" step="0.05">
+      <div class="hint">Small strain keeps the response linear</div>
+    </div>
+    <div class="param" id="p-tau">
+      <div class="top"><label for="r-tau">Relaxation time τ</label><span class="val"><input type="number" id="n-tau" step="any"><span class="unit">s</span></span></div>
+      <input type="range" id="r-tau" min="-4" max="1.5" step="0.01">
+      <div class="hint" id="h-tau"></div>
+    </div>
+    <div class="param" id="p-E1">
+      <div class="top"><label for="r-E1" id="l-E1">Arm spring modulus E₁</label><span class="val"><input type="number" id="n-E1" step="any"><span class="unit">MPa</span></span></div>
+      <input type="range" id="r-E1" min="-1" max="3.5" step="0.01">
+    </div>
+    <div class="param" id="p-Einf">
+      <div class="top"><label for="r-Einf">Equilibrium modulus E∞</label><span class="val"><input type="number" id="n-Einf" step="any"><span class="unit">MPa</span></span></div>
+      <input type="range" id="r-Einf" min="-1" max="3.3" step="0.01">
+      <div class="hint" id="h-Einf">Rubbery plateau (SLS only)</div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Frequency presets <small>set f from the current τ</small></h2>
+    <div class="btns">
+      <button class="b" data-preset="rubbery">1 · Slow (rubbery)</button>
+      <button class="b" data-preset="tanpeak">2 · tan δ peak</button>
+      <button class="b" data-preset="losspeak">3 · E″ peak, ωτ = 1</button>
+      <button class="b" data-preset="glassy">4 · Fast (glassy)</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Compare cases</h2>
+    <div class="btns">
+      <button class="b a" id="saveA">Store as case A</button>
+      <button class="b bb" id="saveB">Store as case B</button>
+      <button class="b" id="clearCases">Clear</button>
+    </div>
+    <p class="note">Stored cases appear as dashed curves and in the comparison table.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Animation &amp; data</h2>
+    <div class="btns">
+      <button class="b primary" id="play">Pause</button>
+      <button class="b" id="exportCsv">Export sweep CSV</button>
+      <button class="b" id="reset">Reset</button>
+    </div>
+    <div class="param">
+      <div class="top"><label for="r-speed">Animation speed</label><span class="hint" id="h-speed">1.0×</span></div>
+      <input type="range" id="r-speed" min="0.25" max="2" step="0.25" value="1">
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-top:10px"><input type="checkbox" id="realTime"> Real time <span class="hint">(0.05–5 Hz only)</span></label>
+    <p class="note">Normalised (default): one loading cycle takes 3 s on screen at 1×, whatever the real frequency. A 60 Hz screen cannot show real-time motion much faster than ~5 Hz: it would stutter, then appear frozen or reversed (stroboscopic effect).</p>
+  </section>
+</aside>
+
+<main>
+  <section class="cards" aria-live="polite">
+    <div class="card"><div class="k">ωτ (dimensionless frequency)</div><div class="v" id="c-wt"></div></div>
+    <div class="card"><div class="k">Storage modulus E′</div><div class="v" id="c-Ep"></div></div>
+    <div class="card"><div class="k">Loss modulus E″</div><div class="v" id="c-Epp"></div></div>
+    <div class="card"><div class="k">|E*|</div><div class="v" id="c-Emag"></div></div>
+    <div class="card"><div class="k">Loss factor tan δ</div><div class="v" id="c-tan"></div></div>
+    <div class="card"><div class="k">Phase angle δ</div><div class="v" id="c-delta"></div></div>
+    <div class="card"><div class="k">Stress amplitude σ₀</div><div class="v" id="c-sig"></div></div>
+    <div class="card"><div class="k">Energy lost per cycle</div><div class="v" id="c-W"></div></div>
+    <div class="card regime" id="c-regime"></div>
+  </section>
+
+  <section class="panel uc-card" id="ucCard" hidden>
+    <h2><span id="ucTitle"></span><button class="close" id="ucClose" aria-label="Close use case">×</button></h2>
+    <div class="pts"><span style="color:var(--caseA)">A: <b id="ucA"></b></span><span style="color:var(--caseB)">B: <b id="ucB"></b></span></div>
+    <p><b>What to look at:</b> <span id="ucLook"></span></p>
+    <p><b>Physical explanation:</b> <span id="ucPhys"></span></p>
+    <p class="valid" id="ucValid"></p>
+  </section>
+
+  <div class="row2">
+    <section class="panel">
+      <h2>Mechanical model <span class="tag schem">schematic</span></h2>
+      <canvas id="cv-schem" height="250" role="img" aria-label="Animated spring and dashpot model"></canvas>
+      <p class="note">Element extensions use the calculated strain split; displacements are exaggerated for visibility.</p>
+      <p class="note" id="timeScale" aria-live="polite" style="color:var(--ink-2)"></p>
+    </section>
+    <section class="panel">
+      <h2>Time domain <span class="tag calc">calculated</span></h2>
+      <div class="legend"><span><i style="border-color:var(--strain)"></i>strain ε(t) [%]</span><span><i style="border-color:var(--stress)"></i>stress σ(t) [MPa]</span></div>
+      <canvas id="cv-time" height="250" role="img" aria-label="Strain and stress versus time"></canvas>
+    </section>
+  </div>
+
+  <div class="row2">
+    <section class="panel">
+      <h2 style="display:flex;justify-content:space-between;align-items:center">
+        <span>Hysteresis loop σ–ε <span class="tag calc">calculated</span></span>
+        <label style="font-size:12.5px;font-weight:400;color:var(--ink-2)"><input type="checkbox" id="normLoop"> normalise σ/σ₀ (compare shapes)</label>
+      </h2>
+      <div class="legend"><span><i style="border-color:var(--stress)"></i>current</span><span><i class="dash" style="border-color:var(--caseA)"></i>case A</span><span><i class="dash" style="border-color:var(--caseB)"></i>case B</span></div>
+      <canvas id="cv-loop" height="290" role="img" aria-label="Stress versus strain hysteresis loop"></canvas>
+      <p class="note">Enclosed area = energy dissipated per cycle, W = π ε₀² E″.</p>
+    </section>
+    <section class="panel">
+      <h2>Frequency sweep <span class="tag calc">calculated</span></h2>
+      <div class="legend"><span><i style="border-color:var(--storage)"></i>E′</span><span><i style="border-color:var(--loss)"></i>E″</span><span><i style="border-color:var(--tan)"></i>tan δ</span><span><i class="dash" style="border-color:var(--caseA)"></i>A</span><span><i class="dash" style="border-color:var(--caseB)"></i>B</span></div>
+      <canvas id="cv-mod" height="170" role="img" aria-label="Storage and loss modulus versus frequency"></canvas>
+      <canvas id="cv-tan" height="130" role="img" aria-label="Loss factor versus frequency" style="margin-top:6px"></canvas>
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2>Case comparison</h2>
+    <table class="cmp" id="cmpTable"></table>
+  </section>
+
+  <section class="panel theory">
+    <details open>
+      <summary>Theory, assumptions and limitations</summary>
+
+      <h3>1. Engineering problem</h3>
+      <p>Polymers are <b>viscoelastic</b>: their long, entangled chains need time to rearrange, so the same material can respond like a rubber, a glass or something in between depending on how fast it is loaded. Dynamic mechanical analysis (DMA) measures this by applying a small sinusoidal strain and recording the stress. The objective of this tool is to show, with simple spring–dashpot models, how the stiffness and damping of a polymer depend on loading frequency and material relaxation time.</p>
+
+      <h3>2. Test principle</h3>
+      <p>The imposed strain is <span class="eq">ε(t) = ε₀ sin ωt,  ω = 2πf</span>. For a linear viscoelastic material the steady-state stress is also sinusoidal but leads the strain by the phase angle δ:</p>
+      <p><span class="eq">σ(t) = σ₀ sin(ωt + δ) = ε₀ [ E′ sin ωt + E″ cos ωt ]</span></p>
+      <p><b>E′ (storage modulus)</b> is the in-phase part: elastic energy that is stored and returned. <b>E″ (loss modulus)</b> is the 90°-out-of-phase part: energy turned into heat. <b>tan δ = E″/E′</b> is the loss factor (damping). The σ–ε loop is an ellipse whose area is the energy dissipated per cycle, <span class="eq">W = π ε₀² E″</span>.</p>
+
+      <h3>3. Models and governing equations</h3>
+      <table>
+        <tr><th>Model</th><th>Arrangement</th><th>Differential equation</th><th>E′(ω)</th><th>E″(ω)</th></tr>
+        <tr><td>Maxwell</td><td>spring E₁ + dashpot η in series</td><td>dε/dt = (1/E₁) dσ/dt + σ/η</td><td>E₁ (ωτ)² / (1+(ωτ)²)</td><td>E₁ ωτ / (1+(ωτ)²)</td></tr>
+        <tr><td>Kelvin–Voigt</td><td>spring E₁ ∥ dashpot η</td><td>σ = E₁ ε + η dε/dt</td><td>E₁</td><td>E₁ ωτ</td></tr>
+        <tr><td>Standard linear solid</td><td>spring E∞ ∥ (spring E₁ + dashpot η)</td><td>σ = E∞ε + σₐ,  dσₐ/dt = E₁ dε/dt − σₐ/τ</td><td>E∞ + E₁ (ωτ)² / (1+(ωτ)²)</td><td>E₁ ωτ / (1+(ωτ)²)</td></tr>
+      </table>
+      <p>In all models τ = η / E₁ is the relaxation time of the viscous arm. The results follow from substituting ε = ε₀ e<sup>iωt</sup> and writing σ = E*(ω) ε with E* = E′ + iE″.</p>
+
+      <h3>4. Physical interpretation (SLS)</h3>
+      <ul>
+        <li><b>ωτ ≪ 1 (slow loading):</b> the dashpot has time to relax in every cycle, the arm carries no load and E′ → E∞ (rubbery plateau). Little energy is lost.</li>
+        <li><b>ωτ ≫ 1 (fast loading):</b> the dashpot cannot move and acts as a rigid link, so E′ → E∞ + E₁ (glassy plateau). Again little energy is lost.</li>
+        <li><b>Transition:</b> E″ peaks at ωτ = 1 with value E₁/2. tan δ peaks at a lower frequency, <span class="eq">ωτ = √(E∞ / (E∞ + E₁))</span>, because E′ is still small there. Real DMA instruments usually sweep temperature instead of frequency; the tan δ peak in a temperature sweep is commonly used to identify the glass transition T<sub>g</sub>.</li>
+        <li>The <b>Maxwell</b> model has no rubbery plateau (E′ → 0 as ω → 0: it flows like a liquid). The <b>Kelvin–Voigt</b> model has no glassy plateau (E′ is constant, E″ grows without limit). These shortcomings are why the SLS is the simplest model that reproduces the qualitative DMA response of a solid polymer.</li>
+      </ul>
+
+      <h3>5. Calculated vs. schematic content</h3>
+      <p>All numbers, the time-domain curves, the hysteresis loop and the frequency sweep are <b>calculated</b> from the closed-form complex modulus above. The spring–dashpot drawing is a <b>schematic</b>: element extensions follow the exact calculated strain split between spring and dashpot, but displacements are scaled up and animation time is normalised by default (one cycle = 3 s on screen); a readout under the drawing gives the slow-motion or time-lapse factor. A real-time option is offered between 0.05 and 5 Hz, the range a ~60 fps screen can show without stroboscopic artefacts.</p>
+
+      <h3>6. Assumptions</h3>
+      <ul>
+        <li>Linear viscoelasticity (small strain, superposition holds); stress is evaluated at steady state, start-up transients are excluded.</li>
+        <li>A single relaxation time τ; isothermal conditions (no temperature change or self-heating).</li>
+        <li>Uniaxial, homogeneous deformation of the specimen; sample inertia and instrument compliance are neglected.</li>
+      </ul>
+
+      <h3>7. Limitations</h3>
+      <ul>
+        <li>Real polymers have a broad spectrum of relaxation times, so measured transitions span several decades of frequency. A single-τ model gives a much narrower and sharper tan δ peak. A generalised Maxwell model (Prony series) or fractional models are needed for quantitative fits.</li>
+        <li>Temperature dependence is not modelled. It could be added with time–temperature superposition (WLF or Arrhenius shift factors acting on τ).</li>
+        <li>At large strains the response becomes non-linear and the stress is no longer a pure sinusoid.</li>
+        <li>Parameters are illustrative, not fitted to a specific commercial polymer.</li>
+      </ul>
+
+      <h3>8. Verification</h3>
+      <p>The calculation core (<code>model.js</code>) is checked by <code>node tests/verify.js</code>: limiting plateaus, analytic peak locations, loop area vs. π ε₀² E″, and agreement with a direct Runge–Kutta time integration of each model's differential equation.</p>
+
+      <h3>9. References</h3>
+      <ul>
+        <li>J. D. Ferry, <i>Viscoelastic Properties of Polymers</i>, 3rd ed., Wiley, 1980.</li>
+        <li>K. P. Menard, N. R. Menard, <i>Dynamic Mechanical Analysis</i>, 3rd ed., CRC Press, 2020.</li>
+        <li>T. A. Osswald, G. Menges, <i>Materials Science of Polymers for Engineers</i>, 3rd ed., Hanser, 2012.</li>
+      </ul>
+    </details>
+  </section>
+</main>
+</div>
+
+<script>
+  // Show any start-up error on the page instead of leaving the plots empty
+  window.addEventListener('error', function (e) {
+    var d = document.createElement('div');
+    d.style.cssText = 'position:sticky;top:0;z-index:9;background:#fde8e4;color:#8a1f0b;padding:10px 24px;font:14px system-ui;border-bottom:1px solid #f3b6a8';
+    d.textContent = 'Error: ' + e.message + ' (line ' + e.lineno + ')';
+    document.body.insertBefore(d, document.body.firstChild);
+  });
+</script>
+<script id="dma-model">
+/*
+ * model.js — Virtual DMA Simulator, calculation core
+ *
+ * Steady-state response of linear spring–dashpot models to a sinusoidal
+ * strain  ε(t) = ε0 · sin(ωt).  All results here are CALCULATED from the
+ * closed-form complex modulus E*(ω) = E'(ω) + i E''(ω).
+ *
+ * Units used throughout:  modulus [MPa], time [s], frequency [Hz],
+ * strain [-] (dimensionless, e.g. 0.005 = 0.5 %), energy density [MJ/m³]
+ * (1 MPa × 1 strain = 1 MJ/m³).
+ *
+ * Works both in the browser (window.DMA) and in Node (require('./model.js')).
+ */
+(function (root) {
+  'use strict';
+
+  var MODELS = {
+    maxwell: {
+      name: 'Maxwell',
+      description: 'Spring E1 in series with a dashpot (η = E1·τ). Behaves as a viscoelastic liquid.'
+    },
+    kelvin: {
+      name: 'Kelvin–Voigt',
+      description: 'Spring E1 in parallel with a dashpot (η = E1·τ). Behaves as a viscoelastic solid without a glassy limit.'
+    },
+    sls: {
+      name: 'Standard linear solid (Zener)',
+      description: 'Equilibrium spring E∞ in parallel with a Maxwell arm (spring E1 + dashpot η = E1·τ).'
+    }
+  };
+
+  /**
+   * Complex modulus of the selected model.
+   * p = { model, Einf, E1, tau, f }
+   * returns { Ep, Epp } in MPa
+   */
+  function complexModulus(p) {
+    var w = 2 * Math.PI * p.f;
+    var x = w * p.tau; // ωτ, the dimensionless frequency
+    var Ep, Epp;
+    switch (p.model) {
+      case 'maxwell':
+        Ep = p.E1 * x * x / (1 + x * x);
+        Epp = p.E1 * x / (1 + x * x);
+        break;
+      case 'kelvin':
+        Ep = p.E1;
+        Epp = p.E1 * x; // = η·ω
+        break;
+      case 'sls':
+        Ep = p.Einf + p.E1 * x * x / (1 + x * x);
+        Epp = p.E1 * x / (1 + x * x);
+        break;
+      default:
+        throw new Error('Unknown model: ' + p.model);
+    }
+    return { Ep: Ep, Epp: Epp };
+  }
+
+  /**
+   * Full set of engineering indicators for one operating point.
+   * p = { model, Einf, E1, tau, f, eps0 }
+   */
+  function analyze(p) {
+    var m = complexModulus(p);
+    var w = 2 * Math.PI * p.f;
+    var x = w * p.tau;
+    var Emag = Math.hypot(m.Ep, m.Epp);
+    var delta = Math.atan2(m.Epp, m.Ep); // phase angle [rad], 0…π/2
+    var sigma0 = Emag * p.eps0;          // stress amplitude [MPa]
+    return {
+      omega: w,
+      wt: x,
+      Ep: m.Ep,
+      Epp: m.Epp,
+      Emag: Emag,
+      tanDelta: m.Epp / m.Ep,
+      delta: delta,
+      deltaDeg: delta * 180 / Math.PI,
+      sigma0: sigma0,
+      // Energy dissipated per cycle = area of the σ–ε ellipse  [MJ/m³]
+      Wloss: Math.PI * p.eps0 * p.eps0 * m.Epp,
+      // Peak elastic energy stored during a cycle               [MJ/m³]
+      Wstored: 0.5 * p.eps0 * p.eps0 * m.Ep,
+      regime: regime(p, x)
+    };
+  }
+
+  function regime(p, x) {
+    var model = p.model;
+    if (model === 'maxwell') {
+      if (x < 0.1) return 'Liquid-like: dashpot flows, almost no stored energy';
+      if (x > 10) return 'Solid-like: dashpot locked, spring carries the load';
+      return 'Transition: high energy dissipation';
+    }
+    if (model === 'kelvin') {
+      if (x < 0.1) return 'Spring-dominated: nearly elastic response';
+      if (x > 10) return 'Dashpot-dominated: stress leads strain by almost 90°';
+      return 'Mixed spring/dashpot response';
+    }
+    // SLS: the transition is centred between the tan δ peak and the E'' peak
+    var xTan = Math.sqrt(p.Einf / (p.Einf + p.E1));
+    if (x < xTan / 10) return 'Rubbery (relaxed): only E∞ carries the load';
+    if (x > 10) return 'Glassy (unrelaxed): dashpot locked, E∞ + E1 act together';
+    return 'Transition: chains partly keep up, high energy loss';
+  }
+
+  /** Strain, stress and the internal split of the arm at time t [s]. */
+  function timeState(p, a, t) {
+    var wt = a.omega * t;
+    var eps = p.eps0 * Math.sin(wt);
+    var sigma = p.eps0 * (a.Ep * Math.sin(wt) + a.Epp * Math.cos(wt));
+    var split = armSplit(p, a, wt);
+    return { eps: eps, sigma: sigma, epsSpring: split.spring, epsDashpot: split.dashpot };
+  }
+
+  /**
+   * How the total strain divides between the spring and the dashpot of the
+   * viscous arm (used only to animate the schematic, but computed exactly).
+   * Maxwell / SLS arm: ε_spring = iωτ/(1+iωτ)·ε ,  ε_dashpot = 1/(1+iωτ)·ε
+   * Kelvin–Voigt: both elements see the full strain.
+   */
+  function armSplit(p, a, phase) {
+    if (p.model === 'kelvin') {
+      var e = p.eps0 * Math.sin(phase);
+      return { spring: e, dashpot: e };
+    }
+    var x = a.wt;
+    // ε_d amplitude/phase: 1/(1+ix) = (1 - ix)/(1+x²)
+    var dAmp = 1 / Math.sqrt(1 + x * x);
+    var dPh = -Math.atan(x);
+    // ε_s = ε - ε_d
+    var eps = p.eps0 * Math.sin(phase);
+    var ed = p.eps0 * dAmp * Math.sin(phase + dPh);
+    return { spring: eps - ed, dashpot: ed };
+  }
+
+  /** Frequency sweep on a log grid. Returns arrays. */
+  function sweep(p, fMin, fMax, n) {
+    var out = { f: [], Ep: [], Epp: [], tanDelta: [] };
+    var l0 = Math.log10(fMin), l1 = Math.log10(fMax);
+    for (var i = 0; i < n; i++) {
+      var f = Math.pow(10, l0 + (l1 - l0) * i / (n - 1));
+      var m = complexModulus(Object.assign({}, p, { f: f }));
+      out.f.push(f);
+      out.Ep.push(m.Ep);
+      out.Epp.push(m.Epp);
+      out.tanDelta.push(m.Epp / m.Ep);
+    }
+    return out;
+  }
+
+  /** Analytic peak locations (frequency in Hz), null when no peak exists. */
+  function peaks(p) {
+    var r = { lossModulus: null, tanDelta: null };
+    if (p.model === 'maxwell' || p.model === 'sls') {
+      r.lossModulus = 1 / (2 * Math.PI * p.tau);                 // ωτ = 1
+    }
+    if (p.model === 'sls') {
+      r.tanDelta = Math.sqrt(p.Einf / (p.Einf + p.E1)) / (2 * Math.PI * p.tau); // ωτ = √(E∞/(E∞+E1))
+    }
+    return r;
+  }
+
+  /**
+   * Independent check: integrate the model's differential equation in time
+   * (RK4) until steady state and extract E' and E'' by Fourier projection.
+   *   SLS / Maxwell:  σ = E∞ ε + σa,   dσa/dt = E1 dε/dt − σa/τ
+   *   Kelvin–Voigt:   σ = E1 ε + E1 τ dε/dt
+   */
+  function timeIntegrate(p, cycles, stepsPerCycle) {
+    // Run long enough for the start-up transient (decays like e^(−t/τ)) to vanish
+    cycles = Math.max(cycles || 40, Math.ceil(15 * p.tau * p.f));
+    stepsPerCycle = stepsPerCycle || 2000;
+    var w = 2 * Math.PI * p.f, T = 1 / p.f, h = T / stepsPerCycle;
+    var Einf = p.model === 'sls' ? p.Einf : 0;
+    var epsDot = function (t) { return p.eps0 * w * Math.cos(w * t); };
+    var sa = 0, t = 0, sIn = 0, sOut = 0;
+    var N = cycles * stepsPerCycle;
+    var f = function (tt, s) { return p.E1 * epsDot(tt) - s / p.tau; };
+    for (var k = 0; k < N; k++) {
+      var sigma;
+      if (p.model === 'kelvin') {
+        sigma = p.E1 * p.eps0 * Math.sin(w * t) + p.E1 * p.tau * epsDot(t);
+      } else {
+        sigma = Einf * p.eps0 * Math.sin(w * t) + sa;
+        var k1 = f(t, sa), k2 = f(t + h / 2, sa + h * k1 / 2),
+            k3 = f(t + h / 2, sa + h * k2 / 2), k4 = f(t + h, sa + h * k3);
+        sa += h * (k1 + 2 * k2 + 2 * k3 + k4) / 6;
+      }
+      // Project the last cycle onto sin and cos (rectangle rule over 1 period)
+      if (k >= N - stepsPerCycle) {
+        sIn += sigma * Math.sin(w * t) * h;
+        sOut += sigma * Math.cos(w * t) * h;
+      }
+      t += h;
+    }
+    return { Ep: (2 / T) * sIn / p.eps0, Epp: (2 / T) * sOut / p.eps0 };
+  }
+
+  /*
+   * Material presets.
+   * A single-relaxation-time model cannot follow a real polymer over many
+   * decades of frequency, so each preset is calibrated at ONE reference point
+   * (fRef, room temperature): E∞, E1 and τ are chosen so that
+   *   – E′(fRef) and tan δ(fRef) equal typical handbook-level values, and
+   *   – the height of the tan δ peak is of typical DMA magnitude (≈0.15–2).
+   * The values are order-of-magnitude illustrations, not datasheet data.
+   * Away from fRef (roughly outside fRef/10 … 10·fRef) the trends are only
+   * qualitative; the application warns about this.
+   */
+  var MATERIALS = [
+    { id: 'pc', name: 'Polycarbonate (PC)', group: 'Glassy amorphous thermoplastic',
+      model: 'sls', Einf: 154.5, E1: 2146, tau: 14.85, fRef: 1, target: { Ep: 2300, tanDelta: 0.01 },
+      note: 'Well below its Tg (~150 °C): stiff, glassy, very little damping.' },
+    { id: 'pmma', name: 'PMMA (acrylic)', group: 'Glassy amorphous thermoplastic',
+      model: 'sls', Einf: 276.1, E1: 2736, tau: 2.408, fRef: 1, target: { Ep: 3000, tanDelta: 0.06 },
+      note: 'Glassy (Tg ~105 °C) but with noticeable damping from secondary (β) motions.' },
+    { id: 'pp', name: 'Polypropylene (PP)', group: 'Semicrystalline thermoplastic',
+      model: 'sls', Einf: 1484, E1: 516.9, tau: 0.02861, fRef: 1, target: { Ep: 1500, tanDelta: 0.06 },
+      note: 'Amorphous phase is above Tg (~0 °C); crystals keep the modulus high, so E∞ is large.' },
+    { id: 'ldpe', name: 'Low-density polyethylene (LDPE)', group: 'Semicrystalline thermoplastic',
+      model: 'sls', Einf: 245.9, E1: 157.5, tau: 0.02594, fRef: 1, target: { Ep: 250, tanDelta: 0.10 },
+      note: 'Soft, flexible film material; low crystallinity gives a modest modulus.' },
+    { id: 'nr', name: 'Natural rubber (NR)', group: 'Elastomer',
+      model: 'sls', Einf: 2.0, E1: 33.88, tau: 4.697e-4, fRef: 1, target: { Ep: 2.0, tanDelta: 0.05 },
+      note: 'Far above Tg (~−70 °C): soft and highly elastic, returns most of the energy.' },
+    { id: 'iir', name: 'Butyl rubber (IIR)', group: 'Elastomer',
+      model: 'sls', Einf: 3.925, E1: 34.30, tau: 7.441e-3, fRef: 1, target: { Ep: 4.0, tanDelta: 0.40 },
+      note: 'Damping elastomer: slow chain motion gives high tan δ at room temperature.' },
+    { id: 'tread', name: 'Tyre tread compound (conceptual)', group: 'Elastomer',
+      model: 'sls', Einf: 7.976, E1: 38.51, tau: 2.647e-4, fRef: 15, target: { Ep: 8.0, tanDelta: 0.12 },
+      note: 'Illustrative filled rubber, calibrated at 15 Hz (wheel rotation at ~100 km/h).' },
+    { id: 'putty', name: 'Silly putty (conceptual)', group: 'Viscoelastic liquid',
+      model: 'maxwell', Einf: 10, E1: 0.6, tau: 0.5, fRef: null, target: null,
+      note: 'Maxwell liquid with τ ≈ 0.5 s: bounces when hit, flows when left alone. Approximate values.' }
+  ];
+
+  function material(id) {
+    for (var i = 0; i < MATERIALS.length; i++) if (MATERIALS[i].id === id) return MATERIALS[i];
+    return null;
+  }
+
+  /*
+   * Use cases: two operating points (A and B) that tell an engineering story.
+   * `check` states the expected physical outcome; tests/verify.js confirms it.
+   */
+  var USE_CASES = [
+    { id: 'putty', title: 'Silly putty: bounce or flow?',
+      A: { material: 'putty', f: 0.01, label: 'slow pull (0.01 Hz)' },
+      B: { material: 'putty', f: 50, label: 'impact / bounce (50 Hz)' },
+      look: 'Compare tan δ and E′ of A and B. The loops are normalised by σ₀ so their shapes can be compared: a near-circle means liquid-like, a thin line means solid-like.',
+      normaliseLoops: true,
+      physics: 'In a slow pull (ωτ ≪ 1) the dashpot has time to flow, so almost all energy is dissipated (tan δ ≫ 1) and the material behaves like a liquid. In an impact (ωτ ≫ 1) the dashpot cannot move and the spring carries the load, so the putty stores the energy and bounces back (tan δ ≪ 1). The same material changes from liquid-like to solid-like only because the time scale of loading changes.',
+      validity: 'Conceptual Maxwell parameters; trend is physical, numbers are approximate.',
+      check: function (a, b) { return a.tanDelta > 1 && b.tanDelta < 0.1 && b.Ep > 100 * a.Ep; } },
+    { id: 'damping', title: 'Vibration pad: natural rubber vs. butyl rubber',
+      A: { material: 'nr', f: 1, label: 'natural rubber, 1 Hz' },
+      B: { material: 'iir', f: 1, label: 'butyl rubber, 1 Hz' },
+      look: 'Compare the phase angle δ and the energy lost per cycle. Look at the loop areas.',
+      physics: 'Both are soft rubbers with similar E′, but butyl has much slower chain dynamics at room temperature, so its stress leads the strain by a larger angle. The loop is fatter and about 16× more energy per cycle is turned into heat. That is why butyl is used for damping pads and engine mounts, while natural rubber is used where elastic rebound is wanted (springs, rubber bands).',
+      validity: 'Both materials compared at their 1 Hz calibration point (valid comparison).',
+      check: function (a, b) { return b.Wloss > 5 * a.Wloss && b.deltaDeg > a.deltaDeg; } },
+    { id: 'stiffness', title: 'Stiff housing vs. flexible film: PC vs. LDPE',
+      A: { material: 'pc', f: 1, label: 'polycarbonate, 1 Hz' },
+      B: { material: 'ldpe', f: 1, label: 'LDPE, 1 Hz' },
+      look: 'Compare E′ and the stress σ₀ needed to reach the same strain. Compare tan δ.',
+      physics: 'PC is a glassy amorphous polymer far below its Tg: chain segments are frozen, so it is about 9× stiffer and almost purely elastic (δ ≈ 0.6°). LDPE has a rubbery amorphous phase held together by crystals, so it is much softer and damps more. This is why PC is chosen for rigid housings and helmets, and LDPE for films and squeeze bottles.',
+      validity: 'Both materials compared at their 1 Hz calibration point (valid comparison).',
+      check: function (a, b) { return a.Ep > 5 * b.Ep && b.tanDelta > a.tanDelta; } },
+    { id: 'tyre', title: 'Tyre tread: rolling resistance vs. wet grip',
+      A: { material: 'tread', f: 15, label: 'wheel rotation (15 Hz)' },
+      B: { material: 'tread', f: 1000, label: 'road-texture deformation (1 kHz)' },
+      look: 'Compare tan δ at the two frequencies.',
+      physics: 'Each wheel rotation deforms the tread once (about 15 Hz at 100 km/h); energy lost there is rolling resistance, so low tan δ is wanted. Small road-surface asperities deform the tread at much higher frequencies, where energy dissipation produces grip, so high tan δ is wanted. A good tread compound has low tan δ at low frequency and high tan δ at high frequency, which the model reproduces.',
+      validity: 'Conceptual compound. Real grip frequencies reach 10⁴–10⁶ Hz and the single-τ model exaggerates the frequency dependence; read the direction of the trade-off, not the numbers.',
+      check: function (a, b) { return b.tanDelta > 3 * a.tanDelta; } }
+  ];
+
+  /** Full parameter set for one side (A or B) of a use case. */
+  function useCasePoint(side, eps0) {
+    var m = material(side.material);
+    return { model: m.model, Einf: m.Einf, E1: m.E1, tau: m.tau, f: side.f, eps0: eps0, material: m.id };
+  }
+
+  var api = {
+    MODELS: MODELS,
+    MATERIALS: MATERIALS,
+    USE_CASES: USE_CASES,
+    material: material,
+    useCasePoint: useCasePoint,
+    complexModulus: complexModulus,
+    analyze: analyze,
+    timeState: timeState,
+    sweep: sweep,
+    peaks: peaks,
+    timeIntegrate: timeIntegrate
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.DMA = api;
+})(typeof window !== 'undefined' ? window : this);
+</script>
+<script>
+(function () {
+  'use strict';
+  var DEFAULTS = { model: 'sls', f: 5, eps0: 0.005, tau: 0.01, E1: 990, Einf: 10, material: null };
+  var S = Object.assign({}, DEFAULTS);
+  var caseA = null, caseB = null;
+  var playing = true, speed = 1, phase = 0, lastTs = null;
+  var F_MIN = 1e-4, F_MAX = 1e5;
+  var css = getComputedStyle(document.documentElement);
+  var C = {};
+  ['strain','stress','storage','loss','tan','caseA','caseB','ink','ink-2','ink-3','line','line-2'].forEach(function (k) { C[k] = css.getPropertyValue('--' + k).trim(); });
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ---------- formatting ----------
+  function fmt(v) {
+    if (!isFinite(v)) return '—';
+    var a = Math.abs(v);
+    if (a === 0) return '0';
+    if (a >= 10000) return v.toExponential(2);
+    if (a >= 100) return v.toFixed(1);
+    if (a >= 1) return v.toFixed(2);
+    if (a >= 0.01) return v.toFixed(3);
+    return v.toExponential(2);
+  }
+  var SUP = { '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+  function pow10(n) { return '10' + String(n).split('').map(function (c) { return SUP[c]; }).join(''); }
+  function decadeLabel(n) {
+    if (n >= -2 && n <= 3) return String(Math.pow(10, n)).replace(/^0\./, '0.');
+    return pow10(n);
+  }
+
+  // ---------- controls ----------
+  var params = {
+    f:    { log: true,  scale: 1 },
+    tau:  { log: true,  scale: 1 },
+    E1:   { log: true,  scale: 1 },
+    Einf: { log: true,  scale: 1 },
+    eps0: { log: false, scale: 100 }   // shown in %
+  };
+  function syncInputs() {
+    Object.keys(params).forEach(function (k) {
+      var p = params[k], v = S[k] * p.scale;
+      $('r-' + k).value = p.log ? Math.log10(v) : v;
+      $('n-' + k).value = +v.toPrecision(4);
+    });
+    document.querySelectorAll('.seg button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.model === S.model)); });
+    $('modelDesc').textContent = DMA.MODELS[S.model].description;
+    var sls = S.model === 'sls';
+    $('p-Einf').classList.toggle('off', !sls);
+    $('r-Einf').disabled = !sls; $('n-Einf').disabled = !sls;
+    $('h-Einf').textContent = sls ? 'Rubbery plateau (SLS only)' : 'Not used in this model';
+    $('l-E1').textContent = S.model === 'sls' ? 'Arm spring modulus E₁' : 'Spring modulus E₁';
+    $('matSel').value = S.material || '';
+    var m = S.material && DMA.material(S.material);
+    $('matNote').textContent = m
+      ? m.note + (m.fRef ? ' Calibrated at ' + m.fRef + ' Hz, room temperature.' : '')
+      : 'Custom parameters. Pick a material to load typical values.';
+  }
+  Object.keys(params).forEach(function (k) {
+    var p = params[k];
+    $('r-' + k).addEventListener('input', function (e) {
+      var v = +e.target.value; S[k] = (p.log ? Math.pow(10, v) : v) / p.scale; if (k !== 'f' && k !== 'eps0') S.material = null; syncInputs(); update();
+    });
+    $('n-' + k).addEventListener('change', function (e) {
+      var v = +e.target.value;
+      var r = $('r-' + k), lo = +r.min, hi = +r.max;
+      if (!(v > 0)) { syncInputs(); return; }
+      var sv = p.log ? Math.log10(v) : v;
+      sv = Math.min(hi, Math.max(lo, sv));
+      S[k] = (p.log ? Math.pow(10, sv) : sv) / p.scale; if (k !== 'f' && k !== 'eps0') S.material = null; syncInputs(); update();
+    });
+  });
+  document.querySelectorAll('.seg button').forEach(function (b) {
+    b.addEventListener('click', function () { S.model = b.dataset.model; S.material = null; syncInputs(); update(); });
+  });
+
+  // ---------- materials & use cases ----------
+  (function buildMaterialList() {
+    var sel = $('matSel'), groups = {};
+    var o = document.createElement('option'); o.value = ''; o.textContent = 'Custom'; sel.appendChild(o);
+    DMA.MATERIALS.forEach(function (m) {
+      if (!groups[m.group]) { groups[m.group] = document.createElement('optgroup'); groups[m.group].label = m.group; sel.appendChild(groups[m.group]); }
+      var op = document.createElement('option'); op.value = m.id; op.textContent = m.name; groups[m.group].appendChild(op);
+    });
+  })();
+  function loadMaterial(id) {
+    var m = DMA.material(id); if (!m) return;
+    S.model = m.model; S.Einf = m.Einf; S.E1 = m.E1; S.tau = m.tau; S.material = m.id;
+    if (m.fRef) S.f = m.fRef;
+  }
+  $('matSel').addEventListener('change', function (e) {
+    if (e.target.value) loadMaterial(e.target.value); else S.material = null;
+    syncInputs(); update();
+  });
+  DMA.USE_CASES.forEach(function (u) {
+    var b = document.createElement('button'); b.className = 'b'; b.textContent = u.title;
+    b.onclick = function () { loadUseCase(u); };
+    $('ucList').appendChild(b);
+  });
+  function loadUseCase(u) {
+    caseA = DMA.useCasePoint(u.A, S.eps0);
+    caseB = DMA.useCasePoint(u.B, S.eps0);
+    S = Object.assign({}, caseB);
+    $('ucTitle').textContent = u.title;
+    $('ucA').textContent = u.A.label; $('ucB').textContent = u.B.label;
+    $('ucLook').textContent = u.look; $('ucPhys').textContent = u.physics; $('ucValid').textContent = 'Validity: ' + u.validity;
+    $('ucCard').hidden = false;
+    $('normLoop').checked = !!u.normaliseLoops;
+    syncInputs(); update();
+  }
+  $('ucClose').onclick = function () { $('ucCard').hidden = true; };
+  $('normLoop').addEventListener('change', function () { drawAnimated(); });
+
+  var PRESET_WT = {
+    // two decades below the tan δ peak (SLS) or below ωτ = 1
+    rubbery: function () { return (S.model === 'sls' ? Math.sqrt(S.Einf / (S.Einf + S.E1)) : 1) / 100; },
+    tanpeak: function () { return S.model === 'sls' ? Math.sqrt(S.Einf / (S.Einf + S.E1)) : 1; },
+    losspeak: function () { return 1; },
+    glassy: function () { return 100; }
+  };
+  function applyPreset(name) {
+    var f = PRESET_WT[name]() / (2 * Math.PI * S.tau);
+    S.f = Math.min(1e4, Math.max(1e-3, f));
+    syncInputs(); update();
+  }
+  document.querySelectorAll('[data-preset]').forEach(function (b) {
+    b.addEventListener('click', function () { applyPreset(b.dataset.preset); });
+  });
+
+  function snapshot() { return Object.assign({}, S); }
+  $('saveA').onclick = function () { caseA = snapshot(); update(); };
+  $('saveB').onclick = function () { caseB = snapshot(); update(); };
+  $('clearCases').onclick = function () { caseA = caseB = null; update(); };
+  $('reset').onclick = function () { S = Object.assign({}, DEFAULTS); caseA = caseB = null; $('ucCard').hidden = true; syncInputs(); update(); };
+  $('play').onclick = togglePlay;
+  function togglePlay() { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; lastTs = null; if (!playing) drawAnimated(); }
+  $('r-speed').addEventListener('input', function (e) { speed = +e.target.value; $('h-speed').textContent = speed.toFixed(2).replace(/0$/, '') + '×'; updateTimeScale(); });
+  $('realTime').addEventListener('change', function () { lastTs = null; updateTimeScale(); });
+
+  // ---------- animation time base ----------
+  var RT_MIN = 0.05, RT_MAX = 5;           // Hz range a ~60 fps screen can show in real time
+  function realTimeActive() { return $('realTime').checked && S.f >= RT_MIN && S.f <= RT_MAX; }
+  // On-screen phase advance per real second of wall-clock time
+  function phaseRate() { return realTimeActive() ? 2 * Math.PI * S.f : (2 * Math.PI / 3) * speed; }
+  function fmtFactor(x) { return x >= 100 ? Math.round(x).toLocaleString('en-US') : x >= 10 ? x.toFixed(0) : x.toFixed(1); }
+  function fmtPeriod(T) {
+    if (T >= 60) return (T / 60).toFixed(1) + ' min';
+    if (T >= 1) return T.toFixed(T >= 10 ? 0 : 1) + ' s';
+    if (T >= 1e-3) return (T * 1e3).toFixed(T >= 0.01 ? 0 : 1) + ' ms';
+    return (T * 1e6).toFixed(0) + ' µs';
+  }
+  function updateTimeScale() {
+    var el = $('timeScale'), Treal = 1 / S.f;
+    $('r-speed').disabled = realTimeActive();
+    if (realTimeActive()) { el.textContent = 'Animation: real time — one cycle = ' + fmtPeriod(Treal) + '.'; return; }
+    var Tscreen = 3 / speed, k = Tscreen / Treal;
+    var how = Math.abs(k - 1) < 0.05 ? 'about real time' : k > 1 ? fmtFactor(k) + '× slower than real time (slow motion)' : fmtFactor(1 / k) + '× faster than real time (time-lapse)';
+    var warn = $('realTime').checked ? ' Real time is only available between ' + RT_MIN + ' and ' + RT_MAX + ' Hz, so normalised time is used.' : '';
+    el.textContent = 'Animation: ' + how + ' — one real cycle = ' + fmtPeriod(Treal) + ', shown in ' + fmtPeriod(Tscreen) + '.' + warn;
+  }
+
+  $('exportCsv').onclick = function () {
+    var s = DMA.sweep(S, F_MIN, F_MAX, 181);
+    var lines = ['# Virtual DMA Simulator | model=' + S.model + ' Einf=' + S.Einf + ' MPa E1=' + S.E1 + ' MPa tau=' + S.tau + ' s',
+                 'f_Hz,omega_tau,E_storage_MPa,E_loss_MPa,tan_delta,phase_deg'];
+    s.f.forEach(function (f, i) {
+      lines.push([f, 2 * Math.PI * f * S.tau, s.Ep[i], s.Epp[i], s.tanDelta[i], Math.atan2(s.Epp[i], s.Ep[i]) * 180 / Math.PI]
+        .map(function (v) { return +v.toPrecision(6); }).join(','));
+    });
+    var blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'dma_sweep_' + S.model + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+
+  document.addEventListener('keydown', function (e) {
+    if (e.target.tagName === 'INPUT') return;
+    if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    var map = { Digit1: 'rubbery', Digit2: 'tanpeak', Digit3: 'losspeak', Digit4: 'glassy' };
+    if (map[e.code]) applyPreset(map[e.code]);
+    if (e.key === 'a' || e.key === 'A') $('saveA').click();
+    if (e.key === 'b' || e.key === 'B') $('saveB').click();
+  });
+
+  // ---------- canvas helpers ----------
+  function prep(id) {
+    var c = $(id), r = c.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+    // Logical (CSS) height is read once and kept in data-h: setting c.height below
+    // overwrites the height attribute with device pixels on high-DPI screens.
+    if (!c.dataset.h) c.dataset.h = c.getAttribute('height');
+    var h = +c.dataset.h;
+    if (c.width !== Math.round(r.width * d) || c.height !== Math.round(h * d)) {
+      c.width = Math.round(r.width * d); c.height = Math.round(h * d); c.style.height = h + 'px';
+    }
+    var g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, r.width, h);
+    return { g: g, w: r.width, h: h };
+  }
+  function axis(min, max, log) {
+    return { min: min, max: max, log: log,
+      n: function (v) { return log ? (Math.log10(v) - Math.log10(min)) / (Math.log10(max) - Math.log10(min)) : (v - min) / (max - min); } };
+  }
+  function niceStep(range, target) {
+    var raw = range / target, mag = Math.pow(10, Math.floor(Math.log10(raw))), r = raw / mag;
+    return (r < 1.5 ? 1 : r < 3 ? 2 : r < 7 ? 5 : 10) * mag;
+  }
+  function ticks(ax, target) {
+    var out = [];
+    if (ax.log) {
+      var a = Math.ceil(Math.log10(ax.min) - 1e-9), b = Math.floor(Math.log10(ax.max) + 1e-9);
+      var stride = Math.max(1, Math.ceil((b - a + 1) / (target || 8)));
+      for (var n = a; n <= b; n += stride) out.push({ v: Math.pow(10, n), label: decadeLabel(n) });
+    } else {
+      var st = niceStep(ax.max - ax.min, target || 5);
+      for (var v = Math.ceil(ax.min / st) * st; v <= ax.max + st * 1e-6; v += st) {
+        var vv = Math.abs(v) < st * 1e-6 ? 0 : v;
+        out.push({ v: vv, label: +vv.toPrecision(4) + '' });
+      }
+    }
+    return out;
+  }
+  function Plot(ctx, box, xa, ya) {
+    this.g = ctx.g; this.b = box; this.xa = xa; this.ya = ya;
+  }
+  Plot.prototype.X = function (v) { return this.b.x + this.xa.n(v) * this.b.w; };
+  Plot.prototype.Y = function (v) { return this.b.y + (1 - this.ya.n(v)) * this.b.h; };
+  Plot.prototype.frame = function (opt) {
+    var g = this.g, b = this.b, self = this; opt = opt || {};
+    g.save(); g.font = '11px system-ui, sans-serif'; g.lineWidth = 1;
+    ticks(this.xa, opt.xt).forEach(function (t) {
+      var x = self.X(t.v); g.strokeStyle = C.line; g.beginPath(); g.moveTo(x, b.y); g.lineTo(x, b.y + b.h); g.stroke();
+      g.fillStyle = C['ink-3']; g.textAlign = 'center'; g.fillText(t.label, x, b.y + b.h + 14);
+    });
+    ticks(this.ya, opt.yt).forEach(function (t) {
+      var y = self.Y(t.v); g.strokeStyle = C.line; g.beginPath(); g.moveTo(b.x, y); g.lineTo(b.x + b.w, y); g.stroke();
+      g.fillStyle = opt.yColor || C['ink-3']; g.textAlign = 'right'; g.fillText(t.label, b.x - 5, y + 4);
+    });
+    g.strokeStyle = C['line-2']; g.strokeRect(b.x, b.y, b.w, b.h);
+    g.fillStyle = C['ink-2']; g.textAlign = 'center';
+    if (opt.xLabel) g.fillText(opt.xLabel, b.x + b.w / 2, b.y + b.h + 28);
+    if (opt.yLabel) { g.save(); g.translate(b.x - (opt.yLabelOff || 40), b.y + b.h / 2); g.rotate(-Math.PI / 2); g.fillStyle = opt.yColor || C['ink-2']; g.fillText(opt.yLabel, 0, 0); g.restore(); }
+    g.restore();
+  };
+  Plot.prototype.line = function (xs, ys, color, w, dash) {
+    var g = this.g, self = this;
+    g.save(); g.beginPath(); g.rect(this.b.x, this.b.y, this.b.w, this.b.h); g.clip();
+    g.strokeStyle = color; g.lineWidth = w || 2; g.setLineDash(dash || []); g.beginPath();
+    var started = false;
+    for (var i = 0; i < xs.length; i++) {
+      var y = ys[i]; if (!isFinite(y) || (this.ya.log && y <= 0)) { started = false; continue; }
+      var X = self.X(xs[i]), Y = self.Y(y);
+      if (!started) { g.moveTo(X, Y); started = true; } else g.lineTo(X, Y);
+    }
+    g.stroke(); g.restore();
+  };
+  Plot.prototype.dot = function (x, y, color, r) {
+    var g = this.g; g.fillStyle = color; g.beginPath(); g.arc(this.X(x), this.Y(y), r || 4.5, 0, 2 * Math.PI); g.fill();
+    g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke();
+  };
+  Plot.prototype.vline = function (x, color, dash, label) {
+    var g = this.g, X = this.X(x);
+    if (X < this.b.x || X > this.b.x + this.b.w) return;
+    g.save(); g.strokeStyle = color; g.lineWidth = 1; g.setLineDash(dash || [4, 4]);
+    g.beginPath(); g.moveTo(X, this.b.y); g.lineTo(X, this.b.y + this.b.h); g.stroke();
+    if (label) { g.setLineDash([]); g.font = '11px system-ui, sans-serif'; g.fillStyle = color; g.textAlign = 'left'; g.fillText(label, X + 4, this.b.y + 12); }
+    g.restore();
+  };
+
+  // ---------- drawing: schematic ----------
+  function spring(g, x1, x2, y, color, label) {
+    var lead = 14, n = 8, amp = 9, L = x2 - x1 - 2 * lead;
+    g.strokeStyle = color; g.lineWidth = 2; g.beginPath(); g.moveTo(x1, y); g.lineTo(x1 + lead, y);
+    for (var i = 0; i < n; i++) {
+      g.lineTo(x1 + lead + L * (i + 0.25) / n, y - amp);
+      g.lineTo(x1 + lead + L * (i + 0.75) / n, y + amp);
+    }
+    g.lineTo(x2 - lead, y); g.lineTo(x2, y); g.stroke();
+    if (label) { g.fillStyle = color; g.font = '13px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(label, (x1 + x2) / 2, y - 16); }
+  }
+  // Dashpot: the cylinder is fixed to x1, the piston rod (constant length) to x2.
+  // The cylinder is long enough for the full stroke, so the piston never hits an end
+  // and the rod never appears to stretch.
+  function dashpot(g, x1, x2, y, color, label, restLen, stroke) {
+    var lead = 12, hh = 13;
+    var cylLen = Math.max(restLen * 0.45, 2 * stroke + 16);
+    var rodLen = restLen - lead - cylLen / 2;      // piston sits mid-cylinder at rest
+    var cylStart = x1 + lead, cylEnd = cylStart + cylLen;
+    var piston = x2 - rodLen;
+    g.strokeStyle = color; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(x1, y); g.lineTo(cylStart, y); g.stroke();
+    g.fillStyle = 'rgba(224,83,44,0.10)'; g.fillRect(cylStart, y - hh, cylLen, 2 * hh);
+    g.beginPath(); g.moveTo(cylEnd, y - hh); g.lineTo(cylStart, y - hh); g.lineTo(cylStart, y + hh); g.lineTo(cylEnd, y + hh); g.stroke();
+    g.lineWidth = 3; g.beginPath(); g.moveTo(piston, y - hh + 3); g.lineTo(piston, y + hh - 3); g.stroke();
+    g.lineWidth = 2; g.beginPath(); g.moveTo(piston, y); g.lineTo(x2, y); g.stroke();
+    if (label) { g.fillStyle = color; g.font = '13px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(label, cylStart + cylLen / 2, y - hh - 6); }
+  }
+  function drawSchematic(a, st) {
+    var c = prep('cv-schem'), g = c.g, w = c.w, h = c.h;
+    var xL = 36, rest = Math.max(220, w - 170), xR0 = xL + rest, A = 34;
+    var e = st.eps / S.eps0, es = st.epsSpring / S.eps0, ed = st.epsDashpot / S.eps0;
+    var xR = xR0 + A * e;
+    var ink = C['ink'];
+    // wall
+    g.fillStyle = C['line-2']; g.fillRect(xL - 18, 22, 10, h - 60);
+    g.strokeStyle = C['ink-3']; g.lineWidth = 1;
+    for (var yy = 26; yy < h - 40; yy += 10) { g.beginPath(); g.moveTo(xL - 18, yy + 8); g.lineTo(xL - 8, yy); g.stroke(); }
+    var yTop = 70, yBot = 160, yMid = (yTop + yBot) / 2;
+    g.strokeStyle = ink; g.lineWidth = 2;
+    function rigid(x) { g.beginPath(); g.moveTo(x, yTop - 14); g.lineTo(x, yBot + 14); g.stroke(); }
+    g.beginPath(); g.moveTo(xL - 8, yMid); g.lineTo(xL, yMid); g.stroke();
+    var springColor = '#1f6f5c', dashColor = C.loss;
+    if (S.model === 'maxwell') {
+      var xm = xL + rest * 0.40 + A * es;
+      spring(g, xL, xm, yMid, springColor, 'E₁');
+      dashpot(g, xm, xR, yMid, dashColor, 'η = E₁τ', rest * 0.60, A);
+    } else {
+      rigid(xL);
+      if (S.model === 'kelvin') {
+        spring(g, xL, xR, yTop, springColor, 'E₁');
+        dashpot(g, xL, xR, yBot, dashColor, 'η = E₁τ', rest, A);
+      } else {
+        spring(g, xL, xR, yTop, '#3d5a80', 'E∞');
+        var xm2 = xL + rest * 0.40 + A * es;
+        spring(g, xL, xm2, yBot, springColor, 'E₁');
+        dashpot(g, xm2, xR, yBot, dashColor, 'η = E₁τ', rest * 0.60, A);
+      }
+      rigid(xR);
+    }
+    // loading rod & displacement indicator
+    g.strokeStyle = ink; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(xR, yMid); g.lineTo(xR + 40, yMid); g.stroke();
+    g.fillStyle = C.strain; g.beginPath(); g.arc(xR + 44, yMid, 6, 0, 2 * Math.PI); g.fill();
+    // stress arrow, length ∝ σ
+    var smax = a.sigma0 || 1, sl = 50 * st.sigma / smax;
+    var ay = yMid + 26;
+    g.strokeStyle = C.stress; g.fillStyle = C.stress; g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(xR + 44, ay); g.lineTo(xR + 44 + sl, ay); g.stroke();
+    if (Math.abs(sl) > 4) { var dir = Math.sign(sl); g.beginPath(); g.moveTo(xR + 44 + sl, ay); g.lineTo(xR + 44 + sl - 8 * dir, ay - 5); g.lineTo(xR + 44 + sl - 8 * dir, ay + 5); g.fill(); }
+    g.font = '12px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('σ', xR + 44, ay + 18);
+    // strain scale
+    g.strokeStyle = C['line-2']; g.lineWidth = 1; g.setLineDash([3, 3]);
+    [xR0 - A, xR0, xR0 + A].forEach(function (x) { g.beginPath(); g.moveTo(x, h - 44); g.lineTo(x, h - 30); g.stroke(); });
+    g.setLineDash([]);
+    g.beginPath(); g.moveTo(xR0 - A, h - 37); g.lineTo(xR0 + A, h - 37); g.stroke();
+    g.fillStyle = C.strain; g.beginPath(); g.arc(xR, h - 37, 5, 0, 2 * Math.PI); g.fill();
+    g.fillStyle = C['ink-3']; g.font = '11px system-ui, sans-serif';
+    g.fillText('−ε₀', xR0 - A, h - 16); g.fillText('0', xR0, h - 16); g.fillText('+ε₀', xR0 + A, h - 16);
+    g.textAlign = 'left'; g.fillStyle = C['ink-2']; g.font = '12px system-ui, sans-serif';
+    var phaseDeg = (((phase % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) * 180 / Math.PI;
+    g.fillText('ωt = ' + phaseDeg.toFixed(0) + '°   ε = ' + (st.eps * 100).toFixed(2) + ' %   σ = ' + fmt(st.sigma) + ' MPa', 12, 16);
+  }
+
+  // ---------- drawing: time domain ----------
+  function drawTime(a) {
+    var c = prep('cv-time');
+    var box = { x: 52, y: 10, w: c.w - 110, h: c.h - 48 };
+    var em = S.eps0 * 100 * 1.2, sm = a.sigma0 * 1.2 || 1;
+    var xa = axis(0, 2, false);
+    var p1 = new Plot(c, box, xa, axis(-em, em, false));
+    var p2 = new Plot(c, box, xa, axis(-sm, sm, false));
+    p1.frame({ xLabel: 'time t / T (cycles)', yLabel: 'ε [%]', yColor: C.strain, yLabelOff: 42 });
+    // right axis for stress
+    var g = c.g; g.save(); g.font = '11px system-ui, sans-serif'; g.fillStyle = C.stress; g.textAlign = 'left';
+    ticks(p2.ya, 5).forEach(function (t) { g.fillText(t.label, box.x + box.w + 5, p2.Y(t.v) + 4); });
+    g.translate(box.x + box.w + 50, box.y + box.h / 2); g.rotate(Math.PI / 2); g.textAlign = 'center'; g.fillText('σ [MPa]', 0, 0); g.restore();
+    var xs = [], ye = [], ys = [];
+    for (var i = 0; i <= 400; i++) {
+      var tt = 2 * i / 400, ph = 2 * Math.PI * tt;
+      xs.push(tt); ye.push(S.eps0 * 100 * Math.sin(ph)); ys.push(S.eps0 * (a.Ep * Math.sin(ph) + a.Epp * Math.cos(ph)));
+    }
+    p1.line(xs, ye, C.strain, 2.2);
+    p2.line(xs, ys, C.stress, 2.2);
+    // phase lag marker (first-cycle peaks)
+    var tEps = 0.25, tSig = (Math.PI / 2 - a.delta) / (2 * Math.PI);
+    p1.vline(tEps, C.strain, [3, 3]); p2.vline(tSig, C.stress, [3, 3]);
+    var yA = box.y + 14;
+    g.save(); g.strokeStyle = C['ink-2']; g.fillStyle = C['ink-2']; g.lineWidth = 1.2;
+    var x1 = p1.X(tSig), x2 = p1.X(tEps);
+    g.beginPath(); g.moveTo(x1, yA); g.lineTo(x2, yA); g.stroke();
+    g.font = '12px system-ui, sans-serif'; g.textAlign = 'left';
+    var lbl = 'δ = ' + a.deltaDeg.toFixed(1) + '° (stress leads)', lw = g.measureText(lbl).width;
+    g.fillStyle = 'rgba(255,255,255,0.9)'; g.fillRect(x2 + 3, yA - 9, lw + 6, 17);
+    g.fillStyle = C['ink-2']; g.fillText(lbl, x2 + 6, yA + 4);
+    g.restore();
+    // cursor
+    var tc = ((phase / (2 * Math.PI)) % 2 + 2) % 2;
+    p1.vline(tc, C['ink-3'], [1, 0]);
+    p1.dot(tc, S.eps0 * 100 * Math.sin(phase), C.strain);
+    p2.dot(tc, S.eps0 * (a.Ep * Math.sin(phase) + a.Epp * Math.cos(phase)), C.stress);
+  }
+
+  // ---------- drawing: hysteresis ----------
+  function loopPts(p, an) {
+    var xs = [], ys = [], k = normLoop() ? 1 / an.sigma0 : 1;
+    for (var i = 0; i <= 240; i++) { var ph = 2 * Math.PI * i / 240; xs.push(p.eps0 * 100 * Math.sin(ph)); ys.push(k * p.eps0 * (an.Ep * Math.sin(ph) + an.Epp * Math.cos(ph))); }
+    return { xs: xs, ys: ys };
+  }
+  function normLoop() { return $('normLoop').checked; }
+  function drawLoop(a) {
+    var c = prep('cv-loop');
+    var box = { x: 62, y: 10, w: c.w - 80, h: c.h - 48 };
+    var sets = [{ p: S, a: a }];
+    if (caseA) sets.push({ p: caseA, a: DMA.analyze(caseA) });
+    if (caseB) sets.push({ p: caseB, a: DMA.analyze(caseB) });
+    var em = 0, sm = 0;
+    sets.forEach(function (s) { em = Math.max(em, s.p.eps0 * 100); sm = Math.max(sm, s.a.sigma0); });
+    if (normLoop()) sm = 1;
+    em *= 1.15; sm = (sm || 1) * 1.15;
+    var pl = new Plot(c, box, axis(-em, em, false), axis(-sm, sm, false));
+    pl.frame({ xLabel: 'strain ε [%]', yLabel: normLoop() ? 'normalised stress σ/σ₀' : 'stress σ [MPa]', yLabelOff: 50 });
+    var g = c.g;
+    g.save(); g.strokeStyle = C['line-2']; g.beginPath(); g.moveTo(pl.X(0), box.y); g.lineTo(pl.X(0), box.y + box.h); g.moveTo(box.x, pl.Y(0)); g.lineTo(box.x + box.w, pl.Y(0)); g.stroke(); g.restore();
+    if (caseA) { var la = loopPts(caseA, sets[1].a); pl.line(la.xs, la.ys, C.caseA, 2, [6, 4]); }
+    if (caseB) { var lb = loopPts(caseB, sets[sets.length - 1].a); pl.line(lb.xs, lb.ys, C.caseB, 2, [6, 4]); }
+    var L = loopPts(S, a);
+    g.save(); g.beginPath();
+    L.xs.forEach(function (x, i) { var X = pl.X(x), Y = pl.Y(L.ys[i]); i ? g.lineTo(X, Y) : g.moveTo(X, Y); });
+    g.closePath(); g.fillStyle = 'rgba(224,83,44,0.13)'; g.fill(); g.restore();
+    pl.line(L.xs, L.ys, C.stress, 2.4);
+    var kn = normLoop() ? 1 / a.sigma0 : 1;
+    pl.dot(S.eps0 * 100 * Math.sin(phase), kn * S.eps0 * (a.Ep * Math.sin(phase) + a.Epp * Math.cos(phase)), C.stress, 5);
+    // E' line (slope of in-phase part)
+    pl.line([-em, em], [-em / 100 * a.Ep * kn, em / 100 * a.Ep * kn], C.storage, 1.2, [2, 3]);
+    g.save(); g.font = '12px system-ui, sans-serif'; g.fillStyle = C['ink-2']; g.textAlign = 'left';
+    g.fillText('W = π ε₀² E″ = ' + fmt(a.Wloss * 1000) + ' kJ/m³ per cycle', box.x + 8, box.y + 16);
+    g.fillStyle = C.storage; g.fillText('slope of dotted line = E′', box.x + 8, box.y + 32);
+    g.restore();
+  }
+
+  // ---------- drawing: frequency sweep ----------
+  function drawSweep(a) {
+    var sCur = DMA.sweep(S, F_MIN, F_MAX, 361);
+    var cases = [];
+    if (caseA) cases.push({ s: DMA.sweep(caseA, F_MIN, F_MAX, 361), col: C.caseA });
+    if (caseB) cases.push({ s: DMA.sweep(caseB, F_MIN, F_MAX, 361), col: C.caseB });
+    var all = [sCur].concat(cases.map(function (c) { return c.s; }));
+    var maxE = 0, minE = Infinity;
+    all.forEach(function (s) { s.Ep.concat(s.Epp).forEach(function (v) { if (v > 0) { maxE = Math.max(maxE, v); minE = Math.min(minE, v); } }); });
+    minE = Math.max(minE, maxE / 1e5);
+    // always keep the current point and the stored cases inside the plot
+    [S, caseA, caseB].forEach(function (p) { if (p) { var q = DMA.analyze(p); minE = Math.min(minE, q.Ep, q.Epp); } });
+    minE /= 2;
+    var xa = axis(F_MIN, F_MAX, true);
+
+    var c1 = prep('cv-mod');
+    var b1 = { x: 56, y: 8, w: c1.w - 72, h: c1.h - 30 };
+    var pm = new Plot(c1, b1, xa, axis(minE, maxE * 2, true));
+    pm.frame({ yLabel: 'modulus [MPa]', yLabelOff: 46 });
+    cases.forEach(function (c) { pm.line(c.s.f, c.s.Ep, c.col, 1.6, [6, 4]); pm.line(c.s.f, c.s.Epp, c.col, 1.6, [2, 3]); });
+    pm.line(sCur.f, sCur.Ep, C.storage, 2.4);
+    pm.line(sCur.f, sCur.Epp, C.loss, 2.4);
+    var pk = DMA.peaks(S);
+    if (pk.lossModulus) pm.vline(pk.lossModulus, C.loss, [2, 3], 'E″ peak');
+    pm.vline(S.f, C['ink-2'], [1, 0]);
+    pm.dot(S.f, a.Ep, C.storage); pm.dot(S.f, a.Epp, C.loss);
+
+    var c2 = prep('cv-tan');
+    var b2 = { x: 56, y: 6, w: c2.w - 72, h: c2.h - 44 };
+    var maxT = 0, minT = Infinity;
+    all.forEach(function (s) { s.tanDelta.forEach(function (v) { if (isFinite(v)) { maxT = Math.max(maxT, v); minT = Math.min(minT, v); } }); });
+    maxT = Math.min(maxT, 1e4); minT = Math.max(minT, maxT / 1e4);
+    [S, caseA, caseB].forEach(function (p) { if (p) { var q = DMA.analyze(p); minT = Math.min(minT, q.tanDelta); maxT = Math.max(maxT, q.tanDelta); } });
+    var pt = new Plot(c2, b2, xa, axis(minT / 1.5, maxT * 2, true));
+    pt.frame({ xLabel: 'frequency f [Hz]  (log scale)', yLabel: 'tan δ', yLabelOff: 46, yt: 4 });
+    cases.forEach(function (c) { pt.line(c.s.f, c.s.tanDelta, c.col, 1.6, [6, 4]); });
+    pt.line(sCur.f, sCur.tanDelta, C.tan, 2.4);
+    if (pk.tanDelta) pt.vline(pk.tanDelta, C.tan, [2, 3], 'tan δ peak');
+    pt.vline(S.f, C['ink-2'], [1, 0]);
+    pt.dot(S.f, a.tanDelta, C.tan);
+  }
+
+  // ---------- cards & table ----------
+  function setCard(id, val, unit) { $(id).innerHTML = val + (unit ? '<small>' + unit + '</small>' : ''); }
+  function updateCards(a) {
+    setCard('c-wt', fmt(a.wt));
+    setCard('c-Ep', fmt(a.Ep), 'MPa');
+    setCard('c-Epp', fmt(a.Epp), 'MPa');
+    setCard('c-Emag', fmt(a.Emag), 'MPa');
+    setCard('c-tan', fmt(a.tanDelta));
+    setCard('c-delta', a.deltaDeg.toFixed(1), '°');
+    setCard('c-sig', fmt(a.sigma0), 'MPa');
+    setCard('c-W', fmt(a.Wloss * 1000), 'kJ/m³');
+    var m = S.material && DMA.material(S.material), warn = '';
+    if (m && m.fRef && (S.f < m.fRef / 10 || S.f > m.fRef * 10))
+      warn = '  ⚠ More than 10× away from the ' + m.fRef + ' Hz calibration point of this material: trend only, numbers not reliable.';
+    $('c-regime').innerHTML = 'Regime: ' + a.regime + (warn ? '<span class="warn">' + warn + '</span>' : '');
+    $('h-f').textContent = 'ω = 2πf = ' + fmt(a.omega) + ' rad/s';
+    $('h-tau').textContent = 'Dashpot viscosity η = E₁·τ = ' + fmt(S.E1 * S.tau) + ' MPa·s';
+  }
+  function updateTable(a) {
+    var cols = [];
+    if (caseA) cols.push({ name: 'Case A', cls: 'ca', p: caseA, a: DMA.analyze(caseA) });
+    if (caseB) cols.push({ name: 'Case B', cls: 'cb', p: caseB, a: DMA.analyze(caseB) });
+    cols.push({ name: 'Current', cls: '', p: S, a: a });
+    var rows = [
+      ['Material', function (c) { var m = c.p.material && DMA.material(c.p.material); return m ? m.name : 'Custom'; }],
+      ['Model', function (c) { return DMA.MODELS[c.p.model].name.replace(' (Zener)', ''); }],
+      ['Frequency f [Hz]', function (c) { return fmt(c.p.f); }],
+      ['Relaxation time τ [s]', function (c) { return fmt(c.p.tau); }],
+      ['E₁ [MPa]', function (c) { return fmt(c.p.E1); }],
+      ['E∞ [MPa]', function (c) { return c.p.model === 'sls' ? fmt(c.p.Einf) : '—'; }],
+      ['ε₀ [%]', function (c) { return (c.p.eps0 * 100).toFixed(2); }],
+      ['ωτ', function (c) { return fmt(c.a.wt); }],
+      ['E′ [MPa]', function (c) { return fmt(c.a.Ep); }],
+      ['E″ [MPa]', function (c) { return fmt(c.a.Epp); }],
+      ['tan δ', function (c) { return fmt(c.a.tanDelta); }],
+      ['δ [°]', function (c) { return c.a.deltaDeg.toFixed(1); }],
+      ['σ₀ [MPa]', function (c) { return fmt(c.a.sigma0); }],
+      ['Energy lost per cycle [kJ/m³]', function (c) { return fmt(c.a.Wloss * 1000); }]
+    ];
+    var html = '<tr><th>Quantity</th>' + cols.map(function (c) { return '<th class="' + c.cls + '">' + c.name + '</th>'; }).join('') + '</tr>';
+    rows.forEach(function (r) { html += '<tr><td>' + r[0] + '</td>' + cols.map(function (c) { return '<td class="' + c.cls + '">' + r[1](c) + '</td>'; }).join('') + '</tr>'; });
+    if (cols.length === 1) html += '<tr><td colspan="2" style="text-align:left;color:var(--ink-3)">Store a case (A or B), change a parameter, and the two operating points appear side by side.</td></tr>';
+    $('cmpTable').innerHTML = html;
+  }
+
+  // ---------- main loop ----------
+  var A = null;
+  function update() {
+    A = DMA.analyze(S);
+    updateCards(A); updateTable(A); drawSweep(A); drawAnimated();
+    updateTimeScale();
+  }
+  function drawAnimated() {
+    var st = DMA.timeState(S, A, phase / A.omega);
+    drawSchematic(A, st); drawTime(A); drawLoop(A);
+  }
+  // read-only hook used by the automated browser check (phase in rad, active time base)
+  window.dmaAnimationState = function () { return { phase: phase, realTime: realTimeActive(), rate: phaseRate() }; };
+  function frame(ts) {
+    if (playing) {
+      if (lastTs !== null) phase += (ts - lastTs) / 1000 * phaseRate();
+      lastTs = ts;
+      drawAnimated();
+    }
+    requestAnimationFrame(frame);
+  }
+  window.addEventListener('resize', function () { drawSweep(A); drawAnimated(); });
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { playing = false; $('play').textContent = 'Play'; }
+  syncInputs(); update();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
